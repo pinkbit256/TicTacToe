@@ -15,6 +15,7 @@ TicTacToe repository for Software Architecture and Design Patterns exercises.
 *Remove any of the following lines if you have fewer than 2 collaborators:*
 
 1. Collaborator 1: Matrikelnummer: 2280709/s-nummer: s240791
+2. Collaborator 1: Matrikelnummer: 2285577/s-nummer: s241121
 
 ## Structure of this repository
 
