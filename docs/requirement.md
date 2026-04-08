@@ -2,6 +2,7 @@
 
 ## **Basic Information**
 <img src="dad.jpg" alt="dad image" width="250">
+
 * Name: Moritz Schneider  
 * Age: 45  
 * Occupation: IT Manager at a tech company in Frankfurt  
@@ -38,6 +39,7 @@ Moritz wants to use his lunch break efficiently to connect with his daughter. He
 ## **Basic Information**
 <img src="mia.jpg" alt="dad image" width="250">
 
+##
 * Name: Mia Schneider  
 * Age: 6 
 * Role: Child player / second player  
