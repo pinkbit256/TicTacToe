@@ -17,7 +17,7 @@ func main() {
 			"message": "Hello Gin!",
 		})
 	})
-
+	// TODO： when create the session, user are allowed to choose the symbol
 	// :role use the name
 	server.GET("/ws/connect/:role", wsHandler.HandleConnection)
 
