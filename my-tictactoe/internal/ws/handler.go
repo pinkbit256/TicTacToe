@@ -1,6 +1,9 @@
 package ws
 
 import (
+	"encoding/json"
+	"fmt"
+	"my-tictactoe/internal/game"
 	"net/http"
 
 	"my-tictactoe/internal/session"
@@ -46,17 +49,64 @@ func (h *Handler) HandleConnection(c *gin.Context) {
 
 	// block here to read messages from the frontend
 	for {
-		var message IncomingMessage
+		var message ClientMessage
 
+		// convert the client message to a go struct
 		if err := conn.ReadJSON(&message); err != nil {
 			return
 		}
 
-		h.handleMessage(role, message)
+		h.handleMessage(conn, role, message)
 	}
 
 }
 
-func (h *Handler) handleMessage(role string, message IncomingMessage) {
+//type ClientMessage = {
+//type: MessageType;
+//role: PlayerRole;
+//symbol?:BoardCell;
+//row?: number;
+//col?:number
+//}
+
+func (h *Handler) handleMessage(conn *websocket.Conn, role string, message ClientMessage) {
+	fmt.Println("handleMessage")
+	// allow daughter to choose select the symbol
+	if message.Type == ChooseSymbol && role == "Mia" {
+		fmt.Println("start choose symbol logic")
+		// check which symbol mia choose and initiate Moritz the opposite
+		var miaSymbol game.PlayerSymbol
+		var moritzSymbol game.PlayerSymbol
+		if message.Symbol == game.PlayerSymbolX {
+			miaSymbol = game.PlayerSymbolX
+			moritzSymbol = game.PlayerSymbolO
+		} else {
+			miaSymbol = game.PlayerSymbolO
+			moritzSymbol = game.PlayerSymbolX
+		}
+
+		var playerMia = game.Player{
+			Role:   game.PlayerRoleMia,
+			Symbol: miaSymbol,
+		}
+
+		var playerMoritz = game.Player{
+			Role:   game.PlayerRoleMoritz,
+			Symbol: moritzSymbol,
+		}
+		h.session.Daughter = &playerMia
+		h.session.Father = &playerMoritz
+		conn.WriteJSON(gin.H{
+			"type": MessageTypeChooseSymbol,
+			"role": game.PlayerRoleMia,
+		})
+	} else {
+		fmt.Println("make a move")
+	}
+	jsondata, err := json.Marshal(h.session)
+	if err != nil {
+		fmt.Println(err)
+	}
+	fmt.Print(string(jsondata))
 
 }

@@ -5,6 +5,7 @@ import "./styles.css";
 type PlayerRole = "Moritz" | "Mia";
 type GameState = "waiting" | "playing" | "finished";
 type BoardCell = "" | "X" | "O";
+type MessageType = "Choose_Symbol" | "Cell_Click"
 
 // message format from server to client
 type GameBoard = {
@@ -19,6 +20,14 @@ type ServerMessage = {
   board?: GameBoard;
   error?: string;
 };
+
+type ClientMessage = {
+  type: MessageType;
+  role: PlayerRole;
+  symbol?:BoardCell;
+  row?: number;
+  col?:number
+}
 
 function App() {
   const [role, setRole] = React.useState<PlayerRole>("Moritz");
@@ -45,15 +54,13 @@ function App() {
     socket.onopen = () => {
       if(playerRole === "Mia"){
         setStatus(`Connected, waiting for dad to join`);
+        setCellSymbolForMia("");
+        setCellChosenModal(true);
       }
       if(playerRole === "Moritz"){
         setStatus(`Connected, waiting for Mia to join`);
       }
 
-      if (playerRole === "Mia") {
-        setCellSymbolForMia("");
-        setCellChosenModal(true);
-      }
     };
 
     // when a message is received from the server, update the message state
@@ -81,14 +88,18 @@ function App() {
     socketRef.current?.close();
   }
 
-  function handleCellSymbolChoose(symbol: BoardCell) {
-    setCellSymbolForMia(symbol);
-  }
-
   function handleConfirmSymbol() {
     if (!cellSymbolForMia) return;
     // TODO: send chosen symbol to server
     setCellChosenModal(false);
+    
+    const dataToSend: ClientMessage = {
+      type: "Choose_Symbol",
+      role: "Mia",
+      symbol: cellSymbolForMia
+    }
+
+    socketRef.current?.send(JSON.stringify(dataToSend))
   }
 
   function handleCancelSymbol() {
@@ -153,14 +164,14 @@ function App() {
             <button
               type="button"
               className={cellSymbolForMia === "X" ? "selected" : ""}
-              onClick={() => handleCellSymbolChoose("X")}
+              onClick={() => setCellSymbolForMia("X")}
             >
               X
             </button>
             <button
               type="button"
               className={cellSymbolForMia === "O" ? "selected" : ""}
-              onClick={() => handleCellSymbolChoose("O")}
+              onClick={() => setCellSymbolForMia("O")}
             >
               O
             </button>

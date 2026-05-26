@@ -2,17 +2,17 @@ package game
 
 type PlayerRole string
 
-type PlayerMark string
+type PlayerSymbol string
 
 const (
 	PlayerRoleMoritz PlayerRole = "Moritz"
 	PlayerRoleMia    PlayerRole = "Mia"
 
-	PlayerMarkX PlayerMark = "X"
-	PlayerMarkO PlayerMark = "O"
+	PlayerSymbolX PlayerSymbol = "X"
+	PlayerSymbolO PlayerSymbol = "O"
 )
 
 type Player struct {
-	Role PlayerRole
-	Mark PlayerMark
+	Role   PlayerRole
+	Symbol PlayerSymbol
 }

@@ -15,12 +15,12 @@ type GameSession struct {
 func NewGameSession() *GameSession {
 	return &GameSession{
 		Father: &game.Player{
-			Role: game.PlayerRoleMoritz,
-			Mark: game.PlayerMarkX,
+			Role:   game.PlayerRoleMoritz,
+			Symbol: game.PlayerSymbolX,
 		},
 		Daughter: &game.Player{
-			Role: game.PlayerRoleMia,
-			Mark: game.PlayerMarkO,
+			Role:   game.PlayerRoleMia,
+			Symbol: game.PlayerSymbolO,
 		},
 		State: game.NewGameState(),
 	}

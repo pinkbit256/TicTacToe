@@ -8,14 +8,13 @@ const (
 
 type GameState struct {
 	Board  [3][3]string
-	Turn   PlayerMark
+	Turn   PlayerSymbol
 	Winner string
 	Status string
 }
 
 func NewGameState() GameState {
 	return GameState{
-		Turn:   PlayerMarkX,
 		Status: StatusWaiting,
 	}
 }
