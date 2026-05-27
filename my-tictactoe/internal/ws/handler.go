@@ -1,8 +1,6 @@
 package ws
 
 import (
-	"encoding/json"
-	"fmt"
 	"my-tictactoe/internal/game"
 	"net/http"
 
@@ -29,7 +27,7 @@ func NewHandler(gameSession *session.GameSession) *Handler {
 }
 
 func (h *Handler) HandleConnection(c *gin.Context) {
-	role := c.Param("role")
+	role := game.PlayerRole(c.Param("role"))
 
 	// The request must be made by ws://localhost:8080/ws/connect/Moritz, not normal http form
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
@@ -42,9 +40,10 @@ func (h *Handler) HandleConnection(c *gin.Context) {
 	// guarantee the connection is close even the fronted doesn't send a disconnection message
 	defer conn.Close()
 
-	conn.WriteJSON(gin.H{
-		"type": MessageTypeConnected,
-		"role": role,
+	conn.WriteJSON(ServerMessage{
+		Type:  ServerState,
+		Role:  role,
+		State: h.session.State,
 	})
 
 	// block here to read messages from the frontend
@@ -61,52 +60,49 @@ func (h *Handler) HandleConnection(c *gin.Context) {
 
 }
 
-//type ClientMessage = {
-//type: MessageType;
-//role: PlayerRole;
-//symbol?:BoardCell;
-//row?: number;
-//col?:number
-//}
+func (h *Handler) handleMessage(conn *websocket.Conn, role game.PlayerRole, message ClientMessage) {
+	switch message.Type {
+	case ClientChooseSymbol:
+		if role != game.PlayerRoleMia {
+			writeError(conn, "only Mia can choose the symbol")
+			return
+		}
 
-func (h *Handler) handleMessage(conn *websocket.Conn, role string, message ClientMessage) {
-	fmt.Println("handleMessage")
-	// allow daughter to choose select the symbol
-	if message.Type == ChooseSymbol && role == "Mia" {
-		fmt.Println("start choose symbol logic")
-		// check which symbol mia choose and initiate Moritz the opposite
 		var miaSymbol game.PlayerSymbol
 		var moritzSymbol game.PlayerSymbol
-		if message.Symbol == game.PlayerSymbolX {
+		switch message.Symbol {
+		case game.PlayerSymbolX:
 			miaSymbol = game.PlayerSymbolX
 			moritzSymbol = game.PlayerSymbolO
-		} else {
+		case game.PlayerSymbolO:
 			miaSymbol = game.PlayerSymbolO
 			moritzSymbol = game.PlayerSymbolX
+		default:
+			writeError(conn, "symbol must be X or O")
+			return
 		}
 
-		var playerMia = game.Player{
-			Role:   game.PlayerRoleMia,
-			Symbol: miaSymbol,
-		}
+		h.session.State.Players[game.PlayerRoleMia] = string(miaSymbol)
+		h.session.State.Players[game.PlayerRoleMoritz] = string(moritzSymbol)
+		h.session.State.Status = game.StatusPlaying
+		h.session.State.Turn = game.PlayerSymbolX
 
-		var playerMoritz = game.Player{
-			Role:   game.PlayerRoleMoritz,
-			Symbol: moritzSymbol,
-		}
-		h.session.Daughter = &playerMia
-		h.session.Father = &playerMoritz
-		conn.WriteJSON(gin.H{
-			"type": MessageTypeChooseSymbol,
-			"role": game.PlayerRoleMia,
+		conn.WriteJSON(ServerMessage{
+			Type:  ServerState,
+			State: h.session.State,
 		})
-	} else {
-		fmt.Println("make a move")
+	case ClientMakeMove:
+		writeError(conn, "make_move is not implemented yet")
+	case ClientRestartGame:
+		writeError(conn, "restart_game is not implemented yet")
+	default:
+		writeError(conn, "unknown message type")
 	}
-	jsondata, err := json.Marshal(h.session)
-	if err != nil {
-		fmt.Println(err)
-	}
-	fmt.Print(string(jsondata))
+}
 
+func writeError(conn *websocket.Conn, message string) {
+	conn.WriteJSON(ServerMessage{
+		Type:  ServerError,
+		Error: message,
+	})
 }

@@ -11,8 +11,3 @@ const (
 	PlayerSymbolX PlayerSymbol = "X"
 	PlayerSymbolO PlayerSymbol = "O"
 )
-
-type Player struct {
-	Role   PlayerRole
-	Symbol PlayerSymbol
-}

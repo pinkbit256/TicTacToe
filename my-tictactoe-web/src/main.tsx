@@ -1,49 +1,62 @@
-import React, { useEffect } from "react";
+import React from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 
 type PlayerRole = "Moritz" | "Mia";
-type GameState = "waiting" | "playing" | "finished";
+type GameStatus = "waiting" | "playing" | "finished";
 type BoardCell = "" | "X" | "O";
-type MessageType = "Choose_Symbol" | "Cell_Click"
+type ClientMessageType = "choose_symbol" | "make_move" | "restart_game";
 
-// message format from server to client
-type GameBoard = {
+type GameState = {
   board: BoardCell[][];
-  currentPlayer: PlayerRole;
-  winner: PlayerRole | null;
-  state: GameState;
+  turn: BoardCell;
+  winner: BoardCell;
+  status: GameStatus;
+  players: Record<PlayerRole, BoardCell>;
 };
 
 type ServerMessage = {
-  type?: string;
-  board?: GameBoard;
+  type: "state" | "error";
+  role?: PlayerRole;
+  state?: GameState;
   error?: string;
 };
 
 type ClientMessage = {
-  type: MessageType;
-  role: PlayerRole;
-  symbol?:BoardCell;
+  type: ClientMessageType;
+  symbol?: BoardCell;
   row?: number;
-  col?:number
-}
+  col?: number;
+};
+
+const initialGameState: GameState = {
+  board: [
+    ["", "", ""],
+    ["", "", ""],
+    ["", "", ""],
+  ],
+  turn: "",
+  winner: "",
+  status: "waiting",
+  players: {
+    Mia: "O",
+    Moritz: "X",
+  },
+};
 
 function App() {
   const [role, setRole] = React.useState<PlayerRole>("Moritz");
   const [status, setStatus] = React.useState("waiting");
   const [cellSymbolForMia, setCellSymbolForMia] = React.useState<BoardCell>("");
-  const [message, setMessage] = React.useState<ServerMessage | null>(null);
+  const [gameState, setGameState] = React.useState<GameState>(initialGameState);
+  const [error, setError] = React.useState<string | null>(null);
   const socketRef = React.useRef<WebSocket | null>(null);
   const [cellChosenModal, setCellChosenModal] = React.useState(false);
-  const board: BoardCell[][] = message?.board?.board ?? [
-    ["", "", ""],
-    ["", "", ""],
-    ["", "", ""],
-  ];
+  const board = gameState.board;
 
   function connect(playerRole: PlayerRole) {
     setRole(playerRole);
+    setError(null);
     socketRef.current?.close();
 
     // connect to the server
@@ -53,19 +66,28 @@ function App() {
     // handle connection events, this is called when the connection is established
     socket.onopen = () => {
       if(playerRole === "Mia"){
-        setStatus(`Connected, waiting for dad to join`);
+        setStatus(`waiting for dad to joi....`);
         setCellSymbolForMia("");
-        setCellChosenModal(true);
       }
       if(playerRole === "Moritz"){
-        setStatus(`Connected, waiting for Mia to join`);
+        setStatus(`waiting for Mia to join....`);
       }
 
     };
 
     // when a message is received from the server, update the message state
     socket.onmessage = (event) => {
-      setMessage(JSON.parse(event.data) as ServerMessage);
+      console.log(event.data)
+      const serverMessage = JSON.parse(event.data) as ServerMessage;
+
+      if (serverMessage.type === "state" && serverMessage.state) {
+        setGameState(serverMessage.state);
+        setStatus(serverMessage.role ? `Connected as ${serverMessage.role}` : serverMessage.state.status);
+      }
+
+      if (serverMessage.type === "error") {
+        setError(serverMessage.error ?? "Unknown error");
+      }
     };
 
     // when the connection is closed, update the status state
@@ -81,7 +103,13 @@ function App() {
   }
 
   function handleCellClick(rowIndex: number, colIndex: number) {
-    console.log(`Cell clicked: ${rowIndex}, ${colIndex}`);
+    const dataToSend: ClientMessage = {
+      type: "make_move",
+      row: rowIndex,
+      col: colIndex,
+    };
+
+    socketRef.current?.send(JSON.stringify(dataToSend));
   }
 
   function disconnect() {
@@ -90,23 +118,20 @@ function App() {
 
   function handleConfirmSymbol() {
     if (!cellSymbolForMia) return;
-    // TODO: send chosen symbol to server
     setCellChosenModal(false);
     
     const dataToSend: ClientMessage = {
-      type: "Choose_Symbol",
-      role: "Mia",
-      symbol: cellSymbolForMia
-    }
+      type: "choose_symbol",
+      symbol: cellSymbolForMia,
+    };
 
-    socketRef.current?.send(JSON.stringify(dataToSend))
+    socketRef.current?.send(JSON.stringify(dataToSend));
   }
 
   function handleCancelSymbol() {
     setCellSymbolForMia("");
     setCellChosenModal(false);
   }
-
 
   return (
     <main className="app">
@@ -118,6 +143,9 @@ function App() {
             <button type="button" onClick={() => connect("Mia")}>
               start game
             </button>
+            <button type="button" onClick={() => setCellChosenModal(true)}>
+              choose a Symbol
+            </button>
             <button type="button" onClick={disconnect}>
               Stop
             </button>
@@ -127,6 +155,8 @@ function App() {
           <h1>TicTacToe</h1>
             <p className="status">Connection: {status}</p>
             <p className="role">Current player: {role}</p>
+            <p className="role">Turn: {gameState.turn || "-"}</p>
+            {error && <p className="status">{error}</p>}
 
             <div className="board" aria-label="TicTacToe board">
               {board.flatMap((row, rowIndex) =>
@@ -148,6 +178,7 @@ function App() {
           <aside className="player-panel moritz-panel">
             <img src="images/dad.jpg" alt="Moritz" className="player-panel-image"/>
             <h2>Moritz</h2>
+            <p className="role">Symbol: {gameState.players.Moritz || "-"}</p>
             <button type="button" onClick={() => connect("Moritz")}>
             start game
             </button>
