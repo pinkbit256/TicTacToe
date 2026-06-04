@@ -9,7 +9,7 @@ type ClientMessageType = "choose_symbol" | "make_move" | "restart_game";
 
 type GameState = {
   board: BoardCell[][];
-  turn: BoardCell;
+  turn: PlayerRole | "";
   winner: BoardCell;
   status: GameStatus;
   players: Record<PlayerRole, BoardCell>;
@@ -35,7 +35,7 @@ const initialGameState: GameState = {
     ["", "", ""],
     ["", "", ""],
   ],
-  turn: "",
+  turn: "Mia",
   winner: "",
   status: "waiting",
   players: {
@@ -45,44 +45,46 @@ const initialGameState: GameState = {
 };
 
 function App() {
-  const [role, setRole] = React.useState<PlayerRole>("Moritz");
+  const [role, setRole] = React.useState<PlayerRole | null>(null);
   const [status, setStatus] = React.useState("waiting");
   const [cellSymbolForMia, setCellSymbolForMia] = React.useState<BoardCell>("");
   const [gameState, setGameState] = React.useState<GameState>(initialGameState);
   const [error, setError] = React.useState<string | null>(null);
   const socketRef = React.useRef<WebSocket | null>(null);
   const [cellChosenModal, setCellChosenModal] = React.useState(false);
+  const [resultModalClosed, setResultModalClosed] = React.useState(false);
   const board = gameState.board;
+  const isConnected = role !== null;
+  const resultModalOpen = gameState.status === "finished" && !resultModalClosed;
 
   function connect(playerRole: PlayerRole) {
     setRole(playerRole);
     setError(null);
     socketRef.current?.close();
 
-    // connect to the server
     const socket = new WebSocket(`ws://localhost:8080/ws/connect/${playerRole}`);
     socketRef.current = socket;
 
-    // handle connection events, this is called when the connection is established
     socket.onopen = () => {
-      if(playerRole === "Mia"){
-        setStatus(`waiting for dad to joi....`);
+      if (playerRole === "Mia") {
+        setStatus("waiting for dad to join....");
         setCellSymbolForMia("");
       }
-      if(playerRole === "Moritz"){
-        setStatus(`waiting for Mia to join....`);
+      if (playerRole === "Moritz") {
+        setStatus("waiting for Mia to join....");
       }
-
     };
 
-    // when a message is received from the server, update the message state
     socket.onmessage = (event) => {
-      console.log(event.data)
       const serverMessage = JSON.parse(event.data) as ServerMessage;
 
       if (serverMessage.type === "state" && serverMessage.state) {
         setGameState(serverMessage.state);
         setStatus(serverMessage.role ? `Connected as ${serverMessage.role}` : serverMessage.state.status);
+        setResultModalClosed(false);
+        if (serverMessage.role) {
+          setRole(serverMessage.role);
+        }
       }
 
       if (serverMessage.type === "error") {
@@ -90,19 +92,20 @@ function App() {
       }
     };
 
-    // when the connection is closed, update the status state
     socket.onclose = () => {
       setStatus("Disconnected");
       socketRef.current = null;
+      setRole(null);
     };
 
-    // when an error occurs, update the status state
     socket.onerror = () => {
       setStatus("Connection error");
     };
   }
 
   function handleCellClick(rowIndex: number, colIndex: number) {
+    if (!role || gameState.status !== "playing" || gameState.turn !== role) return;
+
     const dataToSend: ClientMessage = {
       type: "make_move",
       row: rowIndex,
@@ -116,10 +119,19 @@ function App() {
     socketRef.current?.close();
   }
 
+  function restartGame() {
+    setResultModalClosed(false);
+    const dataToSend: ClientMessage = {
+      type: "restart_game",
+    };
+
+    socketRef.current?.send(JSON.stringify(dataToSend));
+  }
+
   function handleConfirmSymbol() {
     if (!cellSymbolForMia) return;
     setCellChosenModal(false);
-    
+
     const dataToSend: ClientMessage = {
       type: "choose_symbol",
       symbol: cellSymbolForMia,
@@ -133,29 +145,72 @@ function App() {
     setCellChosenModal(false);
   }
 
+  function winnerName() {
+    if (!gameState.winner) return "";
+    if (gameState.players.Mia === gameState.winner) return "Mia";
+    if (gameState.players.Moritz === gameState.winner) return "Moritz";
+    return "";
+  }
+
+  function renderPlayerActions(playerRole: PlayerRole) {
+    if (!isConnected) {
+      return (
+        <button type="button" onClick={() => connect(playerRole)}>
+          Start game
+        </button>
+      );
+    }
+
+    if (role !== playerRole) {
+      return null;
+    }
+
+    return (
+      <>
+        <button type="button" onClick={restartGame}>
+          Restart game
+        </button>
+        {playerRole === "Mia" && (
+          <button type="button" onClick={() => setCellChosenModal(true)}>
+            Choose symbol
+          </button>
+        )}
+        <button type="button" onClick={disconnect}>
+          Stop
+        </button>
+      </>
+    );
+  }
+
+  function statusText() {
+    if (gameState.status === "finished" && gameState.winner) {
+      return `Winner: ${winnerName() || gameState.winner}`;
+    }
+    if (gameState.status === "finished") {
+      return "Draw";
+    }
+    if (gameState.status === "playing") {
+      return `Turn: ${gameState.turn}`;
+    }
+    return status;
+  }
+
   return (
     <main className="app">
       <section className="game-shell">
         <div className="play-area">
           <aside className="player-panel mia-panel">
-            <img src="images/mia.jpg" alt="Mia" className="player-panel-image"/>
+            <img src="images/mia.jpg" alt="Mia" className="player-panel-image" />
             <h2>Mia</h2>
-            <button type="button" onClick={() => connect("Mia")}>
-              start game
-            </button>
-            <button type="button" onClick={() => setCellChosenModal(true)}>
-              choose a Symbol
-            </button>
-            <button type="button" onClick={disconnect}>
-              Stop
-            </button>
+            <p className="role">Symbol: {gameState.players.Mia || "-"}</p>
+            {renderPlayerActions("Mia")}
           </aside>
 
           <section className="board-panel">
-          <h1>TicTacToe</h1>
+            <h1>TicTacToe</h1>
             <p className="status">Connection: {status}</p>
-            <p className="role">Current player: {role}</p>
-            <p className="role">Turn: {gameState.turn || "-"}</p>
+            <p className="role">Current player: {role || "-"}</p>
+            <p className="role">{statusText()}</p>
             {error && <p className="status">{error}</p>}
 
             <div className="board" aria-label="TicTacToe board">
@@ -164,6 +219,7 @@ function App() {
                   <button
                     className="cell"
                     type="button"
+                    disabled={!role || gameState.status !== "playing" || gameState.turn !== role || cell !== ""}
                     key={`${rowIndex}-${colIndex}`}
                     onClick={() => handleCellClick(rowIndex, colIndex)}
                   >
@@ -172,47 +228,66 @@ function App() {
                 )),
               )}
             </div>
-
           </section>
 
           <aside className="player-panel moritz-panel">
-            <img src="images/dad.jpg" alt="Moritz" className="player-panel-image"/>
+            <img src="images/dad.jpg" alt="Moritz" className="player-panel-image" />
             <h2>Moritz</h2>
             <p className="role">Symbol: {gameState.players.Moritz || "-"}</p>
-            <button type="button" onClick={() => connect("Moritz")}>
-            start game
-            </button>
-            <button type="button" onClick={disconnect}>
-              Stop
-            </button>
+            {renderPlayerActions("Moritz")}
           </aside>
         </div>
       </section>
-     {cellChosenModal &&  <div className="modal">
-        <div className="modal-container">
-          <h2>Choose your cell symbol</h2>
-          <div className="modal-content">
-            <button
-              type="button"
-              className={cellSymbolForMia === "X" ? "selected" : ""}
-              onClick={() => setCellSymbolForMia("X")}
-            >
-              X
-            </button>
-            <button
-              type="button"
-              className={cellSymbolForMia === "O" ? "selected" : ""}
-              onClick={() => setCellSymbolForMia("O")}
-            >
-              O
-            </button>
+
+      {cellChosenModal && (
+        <div className="modal">
+          <div className="modal-container">
+            <h2>Choose your cell symbol</h2>
+            <div className="modal-content">
+              <button
+                type="button"
+                className={cellSymbolForMia === "X" ? "selected" : ""}
+                onClick={() => setCellSymbolForMia("X")}
+              >
+                X
+              </button>
+              <button
+                type="button"
+                className={cellSymbolForMia === "O" ? "selected" : ""}
+                onClick={() => setCellSymbolForMia("O")}
+              >
+                O
+              </button>
+            </div>
+            <div className="confirm-button">
+              <button type="button" onClick={handleConfirmSymbol}>
+                confirm
+              </button>
+              <button type="button" onClick={handleCancelSymbol}>
+                cancel
+              </button>
+            </div>
           </div>
-          <div className="confirm-button">
-            <button type="button" onClick={handleConfirmSymbol}>confirm</button>
-            <button type="button" onClick={handleCancelSymbol}>cancel</button>
+        </div>
+      )}
+
+      {resultModalOpen && (
+        <div className="modal">
+          <div className="modal-container">
+            <h2>{gameState.winner ? `${winnerName() || gameState.winner} wins` : "Draw"}</h2>
+            <div className="confirm-button">
+              {role && (
+                <button type="button" onClick={restartGame}>
+                  restart
+                </button>
+              )}
+              <button type="button" onClick={() => setResultModalClosed(true)}>
+                close
+              </button>
+            </div>
           </div>
-        </div> 
-      </div>}
+        </div>
+      )}
     </main>
   );
 }
